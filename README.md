@@ -4,7 +4,7 @@ Make one shot of a brick film, from phone footage to the finished picture with s
 
 ![The shot that you will make: two astronauts on the Moon, and a red brick that falls from the sky](docs/shot.webp)
 
-The footage is from **DangerMoon**, three short brick films by [Log Cabin Studio](https://www.youtube.com/@logcabinstudio), with visual effects by [AInVFX](https://ainvfx.com). Watch [the making-of on YouTube](https://www.youtube.com/@AInVFX) to see how we made them.
+The footage is from **DangerMoon**, three short brick films by [Log Cabin Studio](https://www.youtube.com/@logcabinstudio), with visual effects by [AInVFX](https://ainvfx.com). Watch [the making-of on YouTube](https://youtu.be/-aI8sbrfI9k) to see how we made them.
 
 **You need:** a computer with Windows, macOS or Linux, about 1 GB of free space, and the internet for the first run. A simple laptop is enough, and everything is free.
 
@@ -258,7 +258,7 @@ Are you still stuck? Open the tab [Issues](https://github.com/AInVFX/dangermoon-
 
 ## Show us
 
-Change it, break it, and show us. Write the link of your film in a comment under [the making-of on YouTube](https://www.youtube.com/@AInVFX).
+Change it, break it, and show us. Write the link of your film in a comment under [the making-of on YouTube](https://youtu.be/-aI8sbrfI9k).
 
 ---
 
