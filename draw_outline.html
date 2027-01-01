@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Draw an outline</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #0A0A0A; color: #F5F5F5; font: 16px/1.4 Inter, system-ui, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 12px 16px; border-bottom: 1px solid #2A2A2E; }
+  h1 { font-size: 18px; margin: 0 8px 0 0; }
+  label { color: #B4B4BA; }
+  input[type=text], input[type=number] { background: #1A1A1D; color: #F5F5F5; border: 1px solid #3A3A40; border-radius: 6px; padding: 7px 9px; font: inherit; }
+  input[type=text] { width: 260px; }
+  input[type=number] { width: 90px; }
+  button, .file { background: #F5B800; color: #0A0A0A; border: 0; border-radius: 6px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; }
+  button.quiet { background: #2A2A2E; color: #F5F5F5; }
+  button:disabled { opacity: .4; cursor: default; }
+  button:focus-visible, .file:focus-within, input:focus-visible { outline: 2px solid #FFD54A; outline-offset: 2px; }
+  .file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  main { flex: 1; min-height: 0; position: relative; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+  #help { position: absolute; left: 16px; bottom: 16px; max-width: 460px; background: rgba(12,12,13,.86); border-left: 4px solid #F5B800; padding: 10px 14px; font-size: 15px; pointer-events: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Draw an outline</h1>
+  <label class="file">Open a picture<input type="file" id="file" accept="image/*"></label>
+  <label>Video <input type="text" id="video" value="footage/my_video.mp4"></label>
+  <label>Second <input type="number" id="moment" value="1" step="0.1" min="0"></label>
+  <button class="quiet" id="undo" disabled>Take back the last point</button>
+  <button class="quiet" id="clear" disabled>Start again</button>
+  <button id="save" disabled>Save the outline</button>
+</header>
+<main>
+  <canvas id="canvas"></canvas>
+  <div id="help">Open the picture from step 0. Click around the character, point after point, just on its edge. 40 to 80 points are enough. Drag a point to move it, and turn the mouse wheel to look closer. Then save.</div>
+</main>
+<script>
+const canvas = document.getElementById("canvas"), ctx = canvas.getContext("2d");
+const $ = id => document.getElementById(id);
+let picture = null, points = [], held = -1, view = { x: 0, y: 0, k: 1 }, moving = null;
+
+function fit() {
+  const r = canvas.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  canvas.width = r.width * d; canvas.height = r.height * d;
+  if (picture) {
+    view.k = Math.min(canvas.width / picture.width, canvas.height / picture.height) * 0.96;
+    view.x = (canvas.width - picture.width * view.k) / 2;
+    view.y = (canvas.height - picture.height * view.k) / 2;
+  }
+  draw();
+}
+function toPicture(e) {
+  const r = canvas.getBoundingClientRect(), d = canvas.width / r.width;
+  return [((e.clientX - r.left) * d - view.x) / view.k, ((e.clientY - r.top) * d - view.y) / view.k];
+}
+function near(p) {
+  const reach = 12 * (window.devicePixelRatio || 1) / view.k;
+  return points.findIndex(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < reach);
+}
+function draw() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = "#0A0A0A"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (!picture) return;
+  ctx.imageSmoothingEnabled = view.k < 3;
+  ctx.drawImage(picture, view.x, view.y, picture.width * view.k, picture.height * view.k);
+  const s = points.map(p => [p[0] * view.k + view.x, p[1] * view.k + view.y]), d = window.devicePixelRatio || 1;
+  if (s.length > 1) {
+    ctx.beginPath(); s.forEach((p, i) => i ? ctx.lineTo(...p) : ctx.moveTo(...p));
+    if (s.length > 2) { ctx.closePath(); ctx.fillStyle = "rgba(245,184,0,.16)"; ctx.fill(); }
+    ctx.lineWidth = 2 * d; ctx.strokeStyle = "#F5B800"; ctx.stroke();
+  }
+  s.forEach((p, i) => { ctx.beginPath(); ctx.arc(p[0], p[1], (i === held ? 6 : 4) * d, 0, 7); ctx.fillStyle = i ? "#FFD54A" : "#FFFFFF"; ctx.fill(); });
+  $("undo").disabled = $("clear").disabled = !points.length; $("save").disabled = points.length < 3;
+}
+function open(file) {
+  if (!file) return;
+  const im = new Image();
+  im.onload = () => { picture = im; points = []; $("help").hidden = true; fit(); };
+  im.src = URL.createObjectURL(file);
+}
+$("file").addEventListener("change", e => open(e.target.files[0]));
+document.addEventListener("dragover", e => e.preventDefault());
+document.addEventListener("drop", e => { e.preventDefault(); open(e.dataTransfer.files[0]); });
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+canvas.addEventListener("pointerdown", e => {
+  if (!picture) return;
+  canvas.setPointerCapture(e.pointerId);
+  if (e.button === 1 || e.button === 2 || e.shiftKey) { moving = [e.clientX, e.clientY]; return; }
+  const p = toPicture(e); held = near(p);
+  if (held < 0) { points.push(p); held = points.length - 1; }
+  draw();
+});
+canvas.addEventListener("pointermove", e => {
+  if (moving) {
+    const d = window.devicePixelRatio || 1;
+    view.x += (e.clientX - moving[0]) * d; view.y += (e.clientY - moving[1]) * d; moving = [e.clientX, e.clientY]; draw();
+  } else if (held >= 0) { points[held] = toPicture(e); draw(); }
+});
+canvas.addEventListener("pointerup", () => { held = -1; moving = null; draw(); });
+canvas.addEventListener("wheel", e => {
+  if (!picture) return;
+  e.preventDefault();
+  const p = toPicture(e), k = Math.exp(-e.deltaY * 0.0015), old = view.k;
+  view.k = Math.max(0.05, Math.min(40, view.k * k));
+  view.x += p[0] * (old - view.k); view.y += p[1] * (old - view.k); draw();
+}, { passive: false });
+$("undo").addEventListener("click", () => { points.pop(); draw(); });
+$("clear").addEventListener("click", () => { points = []; draw(); });
+document.addEventListener("keydown", e => { if (e.key === "Backspace" && e.target === document.body && points.length) { points.pop(); draw(); } });
+$("save").addEventListener("click", () => {
+  const data = {
+    footage: $("video").value, moment: Number($("moment").value),
+    points: points.map(p => [+(p[0] / picture.width).toFixed(4), +(p[1] / picture.height).toFixed(4)])
+  };
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+  a.download = "outline_mine.json"; a.click();
+});
+window.addEventListener("resize", fit); fit();
+</script>
+</body>
+</html>
