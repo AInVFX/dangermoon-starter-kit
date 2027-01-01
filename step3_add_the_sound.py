@@ -1,5 +1,8 @@
 # /// script
+# requires-python = ">=3.10"
 # dependencies = ["numpy", "imageio-ffmpeg"]
+# [tool.uv]
+# no-build = true
 # ///
 """Step 3. Add the sound.
 
@@ -8,7 +11,9 @@
 Every sound is made here, with a few lines of maths. There is no sound file to download.
 It reads the moments in shot.py, the same list as the picture. The result is out/shot_with_sound.mp4.
 
-Want your own voice in it? Record it, save it as out/voice.wav, and run this step again."""
+Want your own voice in it? Record it with your phone, put the file in the folder footage, and name it voice
+(voice.m4a, voice.mp3 and voice.wav all work). Then run this step again."""
+import os
 import subprocess
 import wave
 from pathlib import Path
@@ -18,8 +23,8 @@ import numpy as np
 
 import shot
 
-HERE = Path(__file__).resolve().parent
-OUT = HERE / "out"
+os.chdir(Path(__file__).resolve().parent)        # all names below are inside the folder of the kit
+OUT = Path("out")
 RATE = 48000                 # a sound is 48,000 numbers in one second
 random = np.random.default_rng(3)
 
@@ -94,6 +99,13 @@ def add(track, sound, moment, loud=1.0):
 
 
 def main():
+    film, result = OUT / "shot.mp4", OUT / "shot_with_sound.mp4"
+    if not film.exists():
+        raise SystemExit("out/shot.mp4 is missing. Run step 2 first:  uv run step2_on_the_moon.py")
+    try:
+        result.unlink(missing_ok=True)
+    except PermissionError:
+        raise SystemExit("out/shot_with_sound.mp4 is open in another program. Close it, and run this step again.")
     track = np.zeros(int(shot.LENGTH * RATE))
 
     # The music: eight notes on tiptoe, then a stop, because something falls from the sky
@@ -107,8 +119,9 @@ def main():
 
     # The sound of the picture, at the moments of shot.py
     for who, moment in shot.HOPS:
-        add(track, jump(), moment, 0.5 if who == "navy" else 0.6)
-        add(track, click(), moment + 0.30, 0.8)
+        if who in shot.CHARACTERS:
+            add(track, jump(), moment, 0.5 if who == "navy" else 0.6)
+            add(track, click(), moment + 0.30, 0.8)
     add(track, whistle(0.45), shot.BRICK_LANDS - 0.45)
     add(track, crash(), shot.BRICK_LANDS, 0.9)
     add(track, jump(), shot.EVERYBODY_JUMPS, 0.7)
@@ -116,9 +129,10 @@ def main():
     add(track, boop(), shot.BRICK_LANDS + 1.1, 0.8)
 
     # Your voice, if there is one
-    voice = OUT / "voice.wav"
+    voice = next((f for f in sorted(Path("footage").glob("voice.*"))), OUT / "voice.wav")
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
     if voice.exists():
+        print(f"   with your voice: {voice.as_posix()}")
         raw = subprocess.run([ffmpeg, "-v", "error", "-i", str(voice), "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"],
                              capture_output=True, check=True).stdout
         speech = np.frombuffer(raw, np.float32)
@@ -131,8 +145,8 @@ def main():
         file.setsampwidth(2)
         file.setframerate(RATE)
         file.writeframes((track * 32767).astype(np.int16).tobytes())
-    subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(OUT / "shot.mp4"), "-i", str(OUT / "sound.wav"), "-c:v", "copy",
-                    "-c:a", "aac", "-b:a", "192k", "-shortest", str(OUT / "shot_with_sound.mp4")], check=True)
+    subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(film), "-i", str(OUT / "sound.wav"), "-c:v", "copy",
+                    "-c:a", "aac", "-b:a", "192k", "-shortest", str(result)], check=True)
     print("out/shot_with_sound.mp4")
 
 

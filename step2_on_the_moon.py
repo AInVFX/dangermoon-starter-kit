@@ -1,5 +1,8 @@
 # /// script
+# requires-python = ">=3.10"
 # dependencies = ["numpy", "opencv-python-headless", "imageio-ffmpeg"]
+# [tool.uv]
+# no-build = true
 # ///
 """Step 2. Put the characters on the Moon, and make them move.
 
@@ -9,6 +12,7 @@
 What makes it look right is small: a shadow under the feet, the light of the place on the figure,
 and the same sharpness everywhere. Switch them off one by one (SHADOW, LIGHT, SOFT) and look."""
 import math
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -19,8 +23,8 @@ import numpy as np
 
 import shot
 
-HERE = Path(__file__).resolve().parent
-OUT = HERE / "out"
+os.chdir(Path(__file__).resolve().parent)        # all names below are inside the folder of the kit
+OUT = Path("out")
 W, H = shot.WIDTH, shot.HEIGHT
 SHADOW, LIGHT, SOFT = True, True, True
 
@@ -41,12 +45,17 @@ def smooth(v):
 
 def load(path):
     """A picture with a transparent background. The colours are multiplied with it once, so that layers add up well."""
-    picture = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
-    if picture is None:
-        raise SystemExit(f"{path} is missing. Run step1_cut_out.py first.")
-    picture = picture.astype(np.float32) / 255
+    if not path.exists():
+        raise SystemExit(f"{path.as_posix()} is missing. Run step 1 first:  uv run step1_cut_out.py")
+    picture = cv2.imread(str(path), cv2.IMREAD_UNCHANGED).astype(np.float32) / 255
     picture[..., :3] *= picture[..., 3:]
     return picture
+
+
+def fit(layer, tall):
+    """A cut-out from a large video has many more points than the picture needs. Made smaller once, it looks softer."""
+    k = 1.5 * tall * H / layer.shape[0]
+    return layer if k >= 1 else cv2.resize(layer, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
 
 
 def place(canvas, layer, matrix, soft=0.0):
@@ -94,7 +103,12 @@ def make_sky():
 def make_brick():
     """The red brick: a real one from Blender (pictures/brick.png), or the one you made yourself (out/brick.png)."""
     own = OUT / "brick.png"
-    return load(own if own.exists() else HERE / "pictures" / "brick.png")
+    if not own.exists():
+        return load(Path("pictures/brick.png"))
+    print("   with your own brick: out/brick.png")
+    brick = load(own)
+    ys, xs = np.nonzero(brick[..., 3] > 0.05)                       # take the empty border away, so that it stands on the ground
+    return brick[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
 
 
 def hop(time, moments, long=0.30, high=0.045):
@@ -180,12 +194,16 @@ def draw(time, sky, earth, ground, brick, figures):
 
 
 def main():
-    parts = (make_sky(), load(HERE / "pictures" / "earth.png"), load(HERE / "pictures" / "moon_ground.png"),
-             make_brick(), {name: load(OUT / f"{name}.png") for name in shot.CHARACTERS})
+    figures = {name: fit(load(OUT / f"{name}.png"), c["tall"]) for name, c in shot.CHARACTERS.items()}
+    parts = (make_sky(), load(Path("pictures/earth.png")), load(Path("pictures/moon_ground.png")), make_brick(), figures)
     if len(sys.argv) > 1:
-        cv2.imwrite(str(OUT / "picture.jpg"), draw(float(sys.argv[1]), *parts))
+        cv2.imwrite(str(OUT / "picture.jpg"), draw(float(sys.argv[1].replace(",", ".")), *parts))
         print("out/picture.jpg")
         return
+    try:
+        (OUT / "shot.mp4").unlink(missing_ok=True)
+    except PermissionError:
+        raise SystemExit("out/shot.mp4 is open in another program. Close it, and run this step again.")
     ffmpeg = subprocess.Popen([imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
                                "-s", f"{W}x{H}", "-r", str(shot.FPS), "-i", "-", "-c:v", "libx264", "-crf", "17",
                                "-pix_fmt", "yuv420p", str(OUT / "shot.mp4")], stdin=subprocess.PIPE)

@@ -12,16 +12,18 @@
   h1 { font-size: 18px; margin: 0 8px 0 0; }
   label { color: #B4B4BA; }
   input[type=text], input[type=number] { background: #1A1A1D; color: #F5F5F5; border: 1px solid #3A3A40; border-radius: 6px; padding: 7px 9px; font: inherit; }
-  input[type=text] { width: 260px; }
-  input[type=number] { width: 90px; }
+  input[type=text] { width: 230px; }
+  input[type=number] { width: 80px; }
+  #name { width: 90px; }
   button, .file { background: #F5B800; color: #0A0A0A; border: 0; border-radius: 6px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; }
   button.quiet { background: #2A2A2E; color: #F5F5F5; }
   button:disabled { opacity: .4; cursor: default; }
   button:focus-visible, .file:focus-within, input:focus-visible { outline: 2px solid #FFD54A; outline-offset: 2px; }
   .file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  #help { margin: 0; padding: 10px 16px; border-left: 4px solid #F5B800; background: #141416; }
+  #help b { color: #FFD54A; }
   main { flex: 1; min-height: 0; position: relative; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
-  #help { position: absolute; left: 16px; bottom: 16px; max-width: 460px; background: rgba(12,12,13,.86); border-left: 4px solid #F5B800; padding: 10px 14px; font-size: 15px; pointer-events: none; }
 </style>
 </head>
 <body>
@@ -29,18 +31,21 @@
   <h1>Draw an outline</h1>
   <label class="file">Open a picture<input type="file" id="file" accept="image/*"></label>
   <label>Video <input type="text" id="video" value="footage/my_video.mp4"></label>
-  <label>Second <input type="number" id="moment" value="1" step="0.1" min="0"></label>
+  <label>Second <input type="number" id="moment" value="1" step="any" min="0"></label>
+  <label>Name <input type="text" id="name" value="mine"></label>
   <button class="quiet" id="undo" disabled>Take back the last point</button>
   <button class="quiet" id="clear" disabled>Start again</button>
   <button id="save" disabled>Save the outline</button>
 </header>
+<p id="help" role="status">Click on <b>Open a picture</b>. Take the picture from the folder <b>out</b> whose name begins with <b>to_draw_on</b>.</p>
 <main>
   <canvas id="canvas"></canvas>
-  <div id="help">Open the picture from step 0. Click around the character, point after point, just on its edge. 40 to 80 points are enough. Drag a point to move it, and turn the mouse wheel to look closer. Then save.</div>
 </main>
 <script>
 const canvas = document.getElementById("canvas"), ctx = canvas.getContext("2d");
 const $ = id => document.getElementById(id);
+const help = (...parts) => $("help").replaceChildren(...parts.map((t, i) => { if (i % 2 === 0) return t; const b = document.createElement("b"); b.textContent = t; return b; }));   // every second part is bold
+const toyName = () => $("name").value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_") || "mine";
 let picture = null, points = [], held = -1, view = { x: 0, y: 0, k: 1 }, moving = null;
 
 function fit() {
@@ -79,7 +84,14 @@ function draw() {
 function open(file) {
   if (!file) return;
   const im = new Image();
-  im.onload = () => { picture = im; points = []; $("help").hidden = true; fit(); };
+  im.onload = () => {
+    picture = im; points = []; fit();
+    const found = file.name.match(/^to_draw_on__(.+)__([\d.]+?)(?: ?\(\d+\))?\.jpg$/);        // step 0 writes the video and the second into the name
+    if (found) { $("video").value = "footage/" + found[1]; $("moment").value = found[2]; }
+    help("Click around your toy, point after point, just on its edge. 40 to 80 points are enough. ", "Wrong point?", " Drag it. ", "Closer?", " Turn the mouse wheel. ", "Move the picture?", " Hold Shift and drag.",
+      ...(found ? [] : [" Write the name of the video and the second", " above."]));
+  };
+  im.onerror = () => help("This file is not a picture. Take the picture from the folder ", "out", " whose name begins with ", "to_draw_on", ".");
   im.src = URL.createObjectURL(file);
 }
 $("file").addEventListener("change", e => open(e.target.files[0]));
@@ -118,7 +130,8 @@ $("save").addEventListener("click", () => {
   };
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
-  a.download = "outline_mine.json"; a.click();
+  a.download = "outline_" + toyName() + ".json"; a.click();
+  help("Saved: ", a.download, ", in your Downloads folder. Now move this file into the folder ", "footage", " of the kit. Then open ", "shot.py", toyName() === "mine" ? " and take away the # in front of " : " and add a line for ", '"' + toyName() + '"', ".");
 });
 window.addEventListener("resize", fit); fit();
 </script>

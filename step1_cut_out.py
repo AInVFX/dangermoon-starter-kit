@@ -1,5 +1,8 @@
 # /// script
+# requires-python = ">=3.10"
 # dependencies = ["numpy", "opencv-python-headless", "imageio-ffmpeg"]
+# [tool.uv]
+# no-build = true
 # ///
 """Step 1. Cut the characters out of the footage.
 
@@ -7,6 +10,7 @@
 
 It writes one picture with a transparent background for each character: out/navy.png and out/blue.png."""
 import json
+import os
 from pathlib import Path
 
 import cv2
@@ -14,8 +18,8 @@ import numpy as np
 
 import shot
 
-HERE = Path(__file__).resolve().parent
-OUT = HERE / "out"
+os.chdir(Path(__file__).resolve().parent)        # all names below are inside the folder of the kit
+OUT = Path("out")
 OUT.mkdir(exist_ok=True)
 HOW_MANY = 11        # how many pictures are mixed into one
 BIGGER = 2           # the result is twice as large as the footage
@@ -23,7 +27,7 @@ BIGGER = 2           # the result is twice as large as the footage
 
 def read_pictures(video, moment, count):
     """Reads the pictures around one moment (in seconds) of a video."""
-    clip = cv2.VideoCapture(str(video))
+    clip = cv2.VideoCapture(video)
     fps = clip.get(cv2.CAP_PROP_FPS)
     last = int(clip.get(cv2.CAP_PROP_FRAME_COUNT)) - 1
     middle = min(last, round(moment * fps))
@@ -35,7 +39,7 @@ def read_pictures(video, moment, count):
         if ok:
             pictures.append(picture)
     if not pictures:
-        raise SystemExit(f"No picture could be read from {video}")
+        raise SystemExit(f"{video} cannot be read. Is it in the folder footage, and is its name right?")
     return pictures, min(len(pictures) - 1, middle - first)
 
 
@@ -96,8 +100,10 @@ def remove_green(picture):
 def main():
     for name, character in shot.CHARACTERS.items():
         print(name)
-        outline = json.loads((HERE / character["outline"]).read_text())
-        video = HERE / outline.get("footage", shot.FOOTAGE)
+        if not Path(character["outline"]).exists():
+            raise SystemExit(f"{character['outline']} is missing. It belongs to {name!r} in shot.py.")
+        outline = json.loads(Path(character["outline"]).read_text())
+        video = outline.get("footage", shot.FOOTAGE)
         pictures, middle = read_pictures(video, outline["moment"], HOW_MANY)
         height, width = pictures[0].shape[:2]
         points = np.array(outline["points"]) * [width, height]      # from 0..1 to pixels
